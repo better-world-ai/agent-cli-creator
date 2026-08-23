@@ -104,8 +104,14 @@ The daemon drives a **background** Chrome tab: `document.visibilityState` is `"h
 **Check** before believing it is blocked:
 
 ```js
-document.body.scrollHeight > window.innerHeight                    // false => nothing laid out
-el.offsetParent !== null && el.getBoundingClientRect().width > 0   // false => element not rendered
+// run via `evaluate`, before trusting an interaction that did nothing
+(() => {
+  const el = document.querySelector("<the element you were clicking>");
+  return {
+    laidOut:   document.body.scrollHeight > window.innerHeight,  // false on a page you expect to be long => the tab never rendered
+    clickable: !!el && el.offsetParent !== null && el.getBoundingClientRect().width > 0
+  };
+})()
 ```
 
 **Remedy:** two `cdp` calls — `Page.setWebLifecycleState` `{"state":"active"}` then `Emulation.setFocusEmulationEnabled` `{"enabled":true}`. The page renders; the user's foreground application is untouched. (`Page.bringToFront` works too but makes Chrome frontmost, taking over their screen — never a default.) Verified on one site and one Chrome version: the background-tab behaviour is Chrome's, the exact calls are a starting point.
