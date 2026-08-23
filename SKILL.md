@@ -42,6 +42,10 @@ For each planned feature, run the full protocol in `references/site-exploration.
 
 The protocol yields: API endpoint, required headers, response shape, and a verified `evaluate` call that proves the API works inside the browser session.
 
+**Sanity-check every limitation before you write it down:** would a human clicking through the same flow in their own browser hit it too? If not, the difference is in your automation setup — tab visibility, event timing, hydration — not in the site.
+
+> e.g. "search caps out at 20 results" — but a human scrolling the same page gets 200. See `references/site-exploration.md` → The Background Tab Trap.
+
 **Only proceed to Phase 4 when you have a working `evaluate` call for every planned feature.**
 
 ## Phase 4: Implement
