@@ -97,32 +97,20 @@ Skip network capture if the feature is purely DOM-based:
 
 ## The Background Tab Trap
 
-The daemon drives a **background** Chrome tab. Such a tab reports `document.visibilityState: "hidden"`, skips layout entirely, and never fires the `IntersectionObserver` callbacks behind lazy loading and infinite scroll.
+The daemon drives a **background** Chrome tab: `document.visibilityState` is `"hidden"`, layout never runs, and the `IntersectionObserver` callbacks behind lazy loading and infinite scroll never fire.
 
-**Symptom:** an interaction reports success, the DOM does not change, and network capture (Steps 3–5) shows *no request at all*. That is indistinguishable from the site blocking you — and it is how you end up documenting "this site caps search results at 20" for a site that happily returns 200.
+**Symptom:** an interaction reports success, the DOM does not change, and network capture shows *no request at all* — indistinguishable from the site blocking you.
 
-**Check before concluding an interaction is blocked** — confirm the tab is actually rendering:
+**Check** before believing it is blocked:
 
 ```js
 document.body.scrollHeight > window.innerHeight                    // false => nothing laid out
 el.offsetParent !== null && el.getBoundingClientRect().width > 0   // false => element not rendered
 ```
 
-**Remedy** — activate the page's lifecycle via `cdp`, which leaves the user's foreground application unchanged:
+**Remedy:** two `cdp` calls — `Page.setWebLifecycleState` `{"state":"active"}` then `Emulation.setFocusEmulationEnabled` `{"enabled":true}`. The page renders; the user's foreground application is untouched. (`Page.bringToFront` works too but makes Chrome frontmost, taking over their screen — never a default.) Verified on one site and one Chrome version: the background-tab behaviour is Chrome's, the exact calls are a starting point.
 
-```bash
-curl -s -X POST http://127.0.0.1:10086/command \
-  -d '{"action":"cdp","args":{"method":"Page.setWebLifecycleState","params":{"state":"active"}},"session":"<PLATFORM>"}'
-
-curl -s -X POST http://127.0.0.1:10086/command \
-  -d '{"action":"cdp","args":{"method":"Emulation.setFocusEmulationEnabled","params":{"enabled":true}},"session":"<PLATFORM>"}'
-```
-
-`Page.bringToFront` also works and additionally selects the tab, but it makes Chrome the frontmost OS application and takes over the user's screen — opt-in only, never a default. `Target.activateTarget` is refused (`"Not allowed"`) over `chrome.debugger`.
-
-**The hydration trap, same symptom:** a button that ships in server-rendered HTML is inert until the page's JS framework hydrates. A single click fired a second too early does nothing, which again reads as "the site refuses to paginate" — retry the click for a few seconds before believing it. Ordering can matter too: on one site infinite scroll only armed itself after the button had been used once, so clicking had to be tried before scrolling.
-
-**Honesty note:** the CDP remedy above was verified on one site with one Chrome version. Chrome's background-tab behaviour is general; treat the exact calls as a starting point and re-verify with the checks above.
+**Same symptom, different cause:** a button in server-rendered HTML is inert until the page's JS hydrates. Retry the click for a few seconds before believing it does nothing.
 
 ## Common Patterns
 
