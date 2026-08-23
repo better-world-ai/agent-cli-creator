@@ -71,13 +71,15 @@ Extract:
 
 Replicate the API call inside the browser using `evaluate`. The browser context provides cookies and auth headers automatically.
 
+The `code` must be an **expression** — a top-level `await` or `return` is a syntax error, so wrap async work in `(async () => { ... })()` and the daemon awaits the promise.
+
 ```bash
 curl -s -X POST http://127.0.0.1:10086/command \
   -H 'Content-Type: application/json' \
   -d '{
     "action": "evaluate",
     "args": {
-      "code": "const r = await fetch('"'"'/api/v2/feed'"'"', {headers: {'"'"'x-csrf-token'"'"': document.cookie.match(/ct0=([^;]+)/)?.[1]}}); return await r.json();"
+      "code": "(async () => { const r = await fetch('"'"'/api/v2/feed'"'"', {headers: {'"'"'x-csrf-token'"'"': document.cookie.match(/ct0=([^;]+)/)?.[1]}}); return await r.json(); })()"
     },
     "session": "<PLATFORM>"
   }'
@@ -97,19 +99,18 @@ Skip network capture if the feature is purely DOM-based:
 
 ## The Background Tab Trap
 
-The daemon drives a **background** Chrome tab: `document.visibilityState` is `"hidden"`, layout never runs, and the `IntersectionObserver` callbacks behind lazy loading and infinite scroll never fire.
+The daemon drives a **background** Chrome tab: `document.visibilityState` is `"hidden"`, the rendering pipeline produces no frames, and the `IntersectionObserver` callbacks behind lazy loading and infinite scroll never fire.
 
 **Symptom:** an interaction reports success, the DOM does not change, and network capture shows *no request at all* — indistinguishable from the site blocking you.
 
-**Check** before believing it is blocked:
+**Check** (via `evaluate`) before believing it is blocked:
 
 ```js
-// run via `evaluate`, before trusting an interaction that did nothing
 (() => {
   const el = document.querySelector("<the element you were clicking>");
   return {
     laidOut:   document.body.scrollHeight > window.innerHeight,  // false on a page you expect to be long => the tab never rendered
-    clickable: !!el && el.offsetParent !== null && el.getBoundingClientRect().width > 0
+    clickable: !!el && el.getBoundingClientRect().width > 0      // 0x0 => the element has no box to click
   };
 })()
 ```
